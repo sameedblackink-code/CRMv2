@@ -1,0 +1,287 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  REP
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+}
+
+enum DealStage {
+  QUALIFICATION
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?   // New field for hashed password
+  twoFactorSecret String? // TOTP secret
+  isTwoFactorEnabled Boolean @default(false)
+  role          Role      @default(REP)
+  activeWorkspaceId String? // Which workspace the user is currently displaying
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  leads         Lead[]
+  deals         Deal[]
+  contacts      Contact[]
+  organizations Organization[]
+  
+  createdLeads         Lead[]         @relation("LeadCreator")
+  createdDeals         Deal[]         @relation("DealCreator")
+  createdOrganizations Organization[] @relation("OrgCreator")
+
+  activities    Activity[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
+  
+  // Workspace relations
+  ownedWorkspaces      Workspace[]       @relation("WorkspaceOwner")
+  workspaceMemberships WorkspaceMember[]
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ownerId   String
+  owner     User     @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+
+  members       WorkspaceMember[]
+  leads         Lead[]
+  deals         Deal[]
+  contacts      Contact[]
+  organizations Organization[]
+  integrations  Integration[]
+  activities    Activity[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
+
+  // Dynamic Workspace Settings
+  dealStages    Json?
+}
+
+model WorkspaceMember {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        Role     @default(REP)
+  joinedAt    DateTime @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, userId])
+}
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String?  @db.Text
+  access_token       String?  @db.Text
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String?  @db.Text
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  website   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id])
+  createdById String?
+  createdBy   User?  @relation("OrgCreator", fields: [createdById], references: [id])
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id])
+
+  leads    Lead[]
+  contacts Contact[]
+  deals    Deal[]
+}
+
+model Lead {
+  id             String        @id @default(cuid())
+  firstName      String
+  lastName       String
+  email          String?
+  phone          String?
+  service        String?
+  quotation      Float?        @default(0)
+  remarks        String?
+  location       String?
+  status         LeadStatus    @default(NEW)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  ownerId        String
+  owner          User          @relation(fields: [ownerId], references: [id])
+  createdById    String?
+  createdBy      User?         @relation("LeadCreator", fields: [createdById], references: [id])
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  source         String        @default("MANUAL")
+  workspaceId    String?
+  workspace      Workspace?    @relation(fields: [workspaceId], references: [id])
+
+  activities Activity[]
+}
+
+model Contact {
+  id             String        @id @default(cuid())
+  firstName      String
+  lastName       String
+  email          String?
+  phone          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  ownerId        String
+  owner          User          @relation(fields: [ownerId], references: [id])
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  dealId         String?
+  deal           Deal?         @relation(fields: [dealId], references: [id])
+  workspaceId    String?
+  workspace      Workspace?    @relation(fields: [workspaceId], references: [id])
+
+  activities Activity[]
+}
+
+model Deal {
+  id             String        @id @default(cuid())
+  title          String
+  value          Float         @default(0)
+  stage          DealStage     @default(QUALIFICATION)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  ownerId        String
+  owner          User          @relation(fields: [ownerId], references: [id])
+  createdById    String?
+  createdBy      User?         @relation("DealCreator", fields: [createdById], references: [id])
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  workspaceId    String?
+  workspace      Workspace?    @relation(fields: [workspaceId], references: [id])
+  
+  // Custom Dynamic Workspaces Fallback
+  customStage    String?
+
+  contacts   Contact[]
+  activities Activity[]
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  type      String // e.g., NOTE, CALL, EMAIL, MEETING
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  leadId String?
+  lead   Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  dealId String?
+  deal   Deal?   @relation(fields: [dealId], references: [id], onDelete: SetNull)
+
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String // e.g., CREATE, UPDATE, DELETE, LOGIN
+  entityType String // e.g., LEAD, DEAL, ORGANIZATION
+  entityId   String?
+  details    String? // JSON or description of change
+  createdAt  DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id])
+}
+
+model Integration {
+  id            String   @id @default(cuid())
+  provider      String   // e.g., META, WHATSAPP, WPFORMS
+  apiKey        String?  @db.Text
+  webhookSecret String?  @db.Text
+  isActive      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  workspaceId   String?
+  workspace     Workspace? @relation(fields: [workspaceId], references: [id])
+
+  @@unique([workspaceId, provider])
+}
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  message     String
+  type        String   // ASSIGNMENT, STATUS_CHANGE, etc.
+  link        String?  // URL to the entity (e.g., /dashboard/leads/123)
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id])
+}

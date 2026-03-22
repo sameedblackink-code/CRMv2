@@ -1,0 +1,4 @@
+firstName,lastName,email,phone,service,quotation,status,source,date,remarks,notes
+John,Doe,john.doe@example.com,+15551234567,Enterprise CRM,5000,NEW,SEO,2026-03-09,Interested in Q3 implementation,Met at conference
+Jane,Smith,jane.smith@enterprise.com,+14150000000,Web Development,2500,CONTACTED,Meta,2026-03-08,Met at local meetup,Ready for proposal
+Mike,Johnson,mike.j@startup.io,,Consulting,1200,QUALIFIED,PPC,2026-03-07,Requires API integration,Follow up next week
